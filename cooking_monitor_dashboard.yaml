@@ -1,0 +1,382 @@
+# Cooking Monitor dashboard section (sections view).
+# Requires custom:button-card from HACS.
+# Paste into a sections view: Edit dashboard, add section, three dot menu, Edit in YAML.
+type: grid
+cards:
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    show_label: false
+    grid_options:
+      columns: full
+    custom_fields:
+      title: '[[[ return `<div style=''display:flex;align-items:center;gap:8px;''><ha-icon icon=''mdi:thermometer'' style=''--mdc-icon-size:20px;color:#2196F3;''></ha-icon><span style=''font-size:17px;font-weight:600;color:#2196F3;''>Cooking Monitor</span></div>` ]]]'
+      right: '[[[ var u = states[''sensor.kitchen_thermopro_1_probe_1_internal_temperature'']; var t = u ? new Date(u.last_updated).toLocaleString(''en-US'', {hour: ''2-digit'', minute: ''2-digit'', hourCycle: ''h23''}) : ''--''; return `<span style=''font-size:12px;color:var(--secondary-text-color);''>Updated ${t}</span>`; ]]]'
+    styles:
+      card:
+        - padding: 8px 4px
+        - box-shadow: none
+        - background: none
+        - border: none
+        - height: auto
+      grid:
+        - grid-template-areas: '"title right"'
+        - grid-template-columns: 1fr auto
+        - align-items: center
+      custom_fields:
+        title:
+          - grid-area: title
+          - justify-self: start
+        right:
+          - grid-area: right
+          - justify-self: end
+  - type: custom:button-card
+    entity: sensor.kitchen_thermopro_1_probe_1_internal_temperature
+    show_name: false
+    show_icon: false
+    show_state: false
+    show_label: false
+    grid_options:
+      columns: full
+    tap_action:
+      action: more-info
+    custom_fields:
+      label: '[[[ return `<div>INTERNAL TEMP</div>` ]]]'
+      number: '[[[ var s = states[''sensor.kitchen_thermopro_1_probe_1_internal_temperature'']; var v = (s && !isNaN(Number(s.state))) ? Math.round(Number(s.state)) : null; return `<div>${v === null ? ''--'' : v} <span style=''font-size:14px;font-weight:400;color:var(--secondary-text-color);''>&deg;F</span></div>`; ]]]'
+      sub: '[[[ var t = states[''input_number.cook_target_temp'']; var tv = (t && !isNaN(Number(t.state))) ? Math.round(Number(t.state)) : ''--''; return `<div>Target ${tv} &deg;F</div>`; ]]]'
+      pill: '[[[ var s = states[''sensor.kitchen_thermopro_1_probe_1_internal_temperature'']; var t = states[''input_number.cook_target_temp'']; var a = states[''input_boolean.cook_session_active'']; var v = (s && !isNaN(Number(s.state))) ? Number(s.state) : null; var tv = (t && !isNaN(Number(t.state))) ? Number(t.state) : null; var label; var col; if (v === null || tv === null) { label = ''Offline''; col = ''#616161''; } else if (!a || a.state !== ''on'') { label = ''Idle''; col = ''#616161''; } else if (v >= tv + 10) { label = ''Over''; col = ''#E53935''; } else if (v >= tv) { label = ''Done''; col = ''#4CAF50''; } else if (v >= tv - 10) { label = ''Almost''; col = ''#FF9800''; } else { label = ''Cooking''; col = ''#2196F3''; } return `<span style=''background:${col};color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px;padding:5px 14px;border-radius:14px;text-transform:uppercase;display:inline-block;''>${label}</span>`; ]]]'
+    styles:
+      card:
+        - padding: 10px 12px
+        - text-align: left
+        - height: auto
+      grid:
+        - grid-template-areas: '"label number" "sub pill"'
+        - grid-template-columns: 1fr auto
+        - grid-template-rows: auto auto
+        - row-gap: 6px
+        - align-items: center
+      custom_fields:
+        label:
+          - grid-area: label
+          - justify-self: start
+          - font-size: 10px
+          - font-weight: '700'
+          - letter-spacing: .5px
+          - color: var(--secondary-text-color)
+          - text-transform: uppercase
+          - overflow: hidden
+          - text-overflow: ellipsis
+          - white-space: nowrap
+          - min-width: '0'
+        number:
+          - grid-area: number
+          - justify-self: end
+          - font-size: 26px
+          - font-weight: '300'
+          - line-height: '1'
+          - color: var(--primary-text-color)
+        sub:
+          - grid-area: sub
+          - justify-self: start
+          - font-size: 11px
+          - color: var(--secondary-text-color)
+          - text-transform: uppercase
+          - letter-spacing: .5px
+        pill:
+          - grid-area: pill
+          - justify-self: end
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:button-card
+        entity: sensor.thermopro_1_probe_1_signal_strength
+        show_name: false
+        show_icon: false
+        show_state: false
+        show_label: false
+        tap_action:
+          action: more-info
+        custom_fields:
+          label: '[[[ return `<div>SIGNAL</div>` ]]]'
+          number: '[[[ var s = states[''sensor.thermopro_1_probe_1_signal_strength'']; var v = (s && !isNaN(Number(s.state))) ? Math.round(Number(s.state)) : null; return `<div>${v === null ? ''--'' : v} <span style=''font-size:12px;font-weight:400;color:var(--secondary-text-color);''>dBm</span></div>`; ]]]'
+          sub: '[[[ return `<div>Bluetooth</div>` ]]]'
+          pill: '[[[ var s = states[''sensor.thermopro_1_probe_1_signal_strength'']; var v = (s && !isNaN(Number(s.state))) ? Number(s.state) : null; var label; var col; if (v === null) { label = ''Offline''; col = ''#616161''; } else if (v >= -70) { label = ''Strong''; col = ''#4CAF50''; } else if (v >= -85) { label = ''Fair''; col = ''#FFC107''; } else { label = ''Weak''; col = ''#FF5722''; } return `<span style=''background:${col};color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px;padding:5px 14px;border-radius:14px;text-transform:uppercase;display:inline-block;''>${label}</span>`; ]]]'
+        styles:
+          card:
+            - padding: 10px 12px
+            - text-align: left
+            - height: auto
+          grid:
+            - grid-template-areas: '"label number" "sub pill"'
+            - grid-template-columns: 1fr auto
+            - grid-template-rows: auto auto
+            - row-gap: 6px
+            - align-items: center
+          custom_fields:
+            label:
+              - grid-area: label
+              - justify-self: start
+              - font-size: 10px
+              - font-weight: '700'
+              - letter-spacing: .5px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - overflow: hidden
+              - text-overflow: ellipsis
+              - white-space: nowrap
+              - min-width: '0'
+            number:
+              - grid-area: number
+              - justify-self: end
+              - font-size: 26px
+              - font-weight: '300'
+              - line-height: '1'
+              - color: var(--primary-text-color)
+            sub:
+              - grid-area: sub
+              - justify-self: start
+              - font-size: 11px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - letter-spacing: .5px
+            pill:
+              - grid-area: pill
+              - justify-self: end
+      - type: custom:button-card
+        entity: sensor.kitchen_thermopro_1_probe_1_ambient_temperature
+        show_name: false
+        show_icon: false
+        show_state: false
+        show_label: false
+        tap_action:
+          action: more-info
+        custom_fields:
+          label: '[[[ return `<div>AMBIENT</div>` ]]]'
+          number: '[[[ var s = states[''sensor.kitchen_thermopro_1_probe_1_ambient_temperature'']; var v = (s && !isNaN(Number(s.state))) ? Math.round(Number(s.state)) : null; return `<div>${v === null ? ''--'' : v} <span style=''font-size:12px;font-weight:400;color:var(--secondary-text-color);''>&deg;F</span></div>`; ]]]'
+          sub: '[[[ return `<div>Oven side</div>` ]]]'
+          pill: '[[[ return `<div></div>` ]]]'
+        styles:
+          card:
+            - padding: 10px 12px
+            - text-align: left
+            - height: auto
+          grid:
+            - grid-template-areas: '"label number" "sub pill"'
+            - grid-template-columns: 1fr auto
+            - grid-template-rows: auto auto
+            - row-gap: 6px
+            - align-items: center
+          custom_fields:
+            label:
+              - grid-area: label
+              - justify-self: start
+              - font-size: 10px
+              - font-weight: '700'
+              - letter-spacing: .5px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - overflow: hidden
+              - text-overflow: ellipsis
+              - white-space: nowrap
+              - min-width: '0'
+            number:
+              - grid-area: number
+              - justify-self: end
+              - font-size: 26px
+              - font-weight: '300'
+              - line-height: '1'
+              - color: var(--primary-text-color)
+            sub:
+              - grid-area: sub
+              - justify-self: start
+              - font-size: 11px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - letter-spacing: .5px
+            pill:
+              - grid-area: pill
+              - justify-self: end
+      - type: custom:button-card
+        entity: sensor.kitchen_thermopro_1_probe_1_battery
+        show_name: false
+        show_icon: false
+        show_state: false
+        show_label: false
+        tap_action:
+          action: more-info
+        custom_fields:
+          label: '[[[ return `<div>BATTERY</div>` ]]]'
+          number: '[[[ var s = states[''sensor.kitchen_thermopro_1_probe_1_battery'']; var v = (s && !isNaN(Number(s.state))) ? Math.round(Number(s.state)) : null; return `<div>${v === null ? ''--'' : v} <span style=''font-size:12px;font-weight:400;color:var(--secondary-text-color);''>%</span></div>`; ]]]'
+          sub: '[[[ return `<div>Probe</div>` ]]]'
+          pill: '[[[ var s = states[''sensor.kitchen_thermopro_1_probe_1_battery'']; var v = (s && !isNaN(Number(s.state))) ? Number(s.state) : null; var label; var col; if (v === null) { label = ''--''; col = ''#616161''; } else if (v >= 40) { label = ''Good''; col = ''#4CAF50''; } else if (v >= 15) { label = ''Low''; col = ''#FFC107''; } else { label = ''Replace''; col = ''#E53935''; } return `<span style=''background:${col};color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px;padding:5px 14px;border-radius:14px;text-transform:uppercase;display:inline-block;''>${label}</span>`; ]]]'
+        styles:
+          card:
+            - padding: 10px 12px
+            - text-align: left
+            - height: auto
+          grid:
+            - grid-template-areas: '"label number" "sub pill"'
+            - grid-template-columns: 1fr auto
+            - grid-template-rows: auto auto
+            - row-gap: 6px
+            - align-items: center
+          custom_fields:
+            label:
+              - grid-area: label
+              - justify-self: start
+              - font-size: 10px
+              - font-weight: '700'
+              - letter-spacing: .5px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - overflow: hidden
+              - text-overflow: ellipsis
+              - white-space: nowrap
+              - min-width: '0'
+            number:
+              - grid-area: number
+              - justify-self: end
+              - font-size: 26px
+              - font-weight: '300'
+              - line-height: '1'
+              - color: var(--primary-text-color)
+            sub:
+              - grid-area: sub
+              - justify-self: start
+              - font-size: 11px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - letter-spacing: .5px
+            pill:
+              - grid-area: pill
+              - justify-self: end
+      - type: custom:button-card
+        entity: input_boolean.cook_session_active
+        show_name: false
+        show_icon: false
+        show_state: false
+        show_label: false
+        tap_action:
+          action: more-info
+        custom_fields:
+          label: '[[[ return `<div>ELAPSED</div>` ]]]'
+          number: '[[[ var a = states[''input_boolean.cook_session_active'']; var p = states[''sensor.kitchen_thermopro_1_probe_1_internal_temperature'']; if (!a || a.state !== ''on'') { return `<div>--</div>`; } var secs = Math.max(0, Math.floor((Date.now() - new Date(a.last_changed).getTime()) / 1000)); var h = Math.floor(secs / 3600); var m = Math.floor((secs % 3600) / 60); var txt = h > 0 ? `${h}h ${m}m` : `${m}m`; return `<div>${txt}</div>`; ]]]'
+          sub: '[[[ return `<div>Since start</div>` ]]]'
+          pill: '[[[ return `<div></div>` ]]]'
+        styles:
+          card:
+            - padding: 10px 12px
+            - text-align: left
+            - height: auto
+          grid:
+            - grid-template-areas: '"label number" "sub pill"'
+            - grid-template-columns: 1fr auto
+            - grid-template-rows: auto auto
+            - row-gap: 6px
+            - align-items: center
+          custom_fields:
+            label:
+              - grid-area: label
+              - justify-self: start
+              - font-size: 10px
+              - font-weight: '700'
+              - letter-spacing: .5px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - overflow: hidden
+              - text-overflow: ellipsis
+              - white-space: nowrap
+              - min-width: '0'
+            number:
+              - grid-area: number
+              - justify-self: end
+              - font-size: 26px
+              - font-weight: '300'
+              - line-height: '1'
+              - color: var(--primary-text-color)
+            sub:
+              - grid-area: sub
+              - justify-self: start
+              - font-size: 11px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - letter-spacing: .5px
+            pill:
+              - grid-area: pill
+              - justify-self: end
+      - type: custom:button-card
+        entity: sensor.kitchen_thermopro_1_cook_rise_rate
+        show_name: false
+        show_icon: false
+        show_state: false
+        show_label: false
+        tap_action:
+          action: more-info
+        custom_fields:
+          label: '[[[ return `<div>RISE RATE</div>` ]]]'
+          number: '[[[ var s = states[''sensor.kitchen_thermopro_1_cook_rise_rate'']; var v = (s && !isNaN(Number(s.state))) ? Number(s.state) : null; return `<div>${v === null ? ''--'' : v.toFixed(1)} <span style=''font-size:12px;font-weight:400;color:var(--secondary-text-color);''>&deg;F/min</span></div>`; ]]]'
+          sub: '[[[ return `<div>Internal</div>` ]]]'
+          pill: '[[[ var s = states[''sensor.kitchen_thermopro_1_cook_rise_rate'']; var a = states[''input_boolean.cook_session_active'']; var v = (s && !isNaN(Number(s.state))) ? Number(s.state) : null; var label; var col; if (v === null) { label = ''--''; col = ''#616161''; } else if (!a || a.state !== ''on'') { label = ''Idle''; col = ''#616161''; } else if (v >= 1.0) { label = ''Fast''; col = ''#4CAF50''; } else if (v >= 0.3) { label = ''Steady''; col = ''#2196F3''; } else if (v > -0.3) { label = ''Flat''; col = ''#FF9800''; } else { label = ''Falling''; col = ''#616161''; } return `<span style=''background:${col};color:#fff;font-size:11px;font-weight:700;letter-spacing:.3px;padding:5px 14px;border-radius:14px;text-transform:uppercase;display:inline-block;''>${label}</span>`; ]]]'
+        styles:
+          card:
+            - padding: 10px 12px
+            - text-align: left
+            - height: auto
+          grid:
+            - grid-template-areas: '"label number" "sub pill"'
+            - grid-template-columns: 1fr auto
+            - grid-template-rows: auto auto
+            - row-gap: 6px
+            - align-items: center
+          custom_fields:
+            label:
+              - grid-area: label
+              - justify-self: start
+              - font-size: 10px
+              - font-weight: '700'
+              - letter-spacing: .5px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - overflow: hidden
+              - text-overflow: ellipsis
+              - white-space: nowrap
+              - min-width: '0'
+            number:
+              - grid-area: number
+              - justify-self: end
+              - font-size: 26px
+              - font-weight: '300'
+              - line-height: '1'
+              - color: var(--primary-text-color)
+            sub:
+              - grid-area: sub
+              - justify-self: start
+              - font-size: 11px
+              - color: var(--secondary-text-color)
+              - text-transform: uppercase
+              - letter-spacing: .5px
+            pill:
+              - grid-area: pill
+              - justify-self: end
+  - type: entities
+    grid_options:
+      columns: full
+    entities:
+      - entity: input_boolean.cook_session_active
+        name: Temp Probe Monitoring
+      - entity: input_select.cook_food_type
+        name: What is cooking
+      - entity: input_number.cook_target_temp
+        name: Target temperature
+  - type: history-graph
+    hours_to_show: 6
+    grid_options:
+      columns: full
+    entities:
+      - entity: sensor.kitchen_thermopro_1_probe_1_internal_temperature
+        name: Internal
+      - entity: sensor.kitchen_thermopro_1_probe_1_ambient_temperature
+        name: Ambient
