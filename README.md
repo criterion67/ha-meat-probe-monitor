@@ -2,7 +2,10 @@
 
 This is how I monitor oven cooks in Home Assistant with a ThermoPro TP970 (TempSpike Plus) wireless meat probe. It's local only: the probe talks Bluetooth to an ESPHome Bluetooth proxy in the kitchen, and Home Assistant picks it up with the built in **ThermoPro** integration. No cloud or app is involved.
 
-It's shared as is, for reference. It uses my entity names, speakers and notify scripts, so plan to adapt it rather than drop it in.
+There are two ways to use it:
+
+* **Blueprint (easiest).** Import it, create the helpers, and pick your own sensors, phone and speakers from dropdowns. See [Blueprint](#blueprint).
+* **My exact automation.** A copy of the one I run, with my entity names and notify scripts. It's for reference, so plan to adapt it.
 
 ## What it does
 
@@ -54,22 +57,39 @@ Custom target
 
 "Custom target" leaves the target number alone so you can type your own.
 
-The derivative sensor gets an entity ID from its name, so rename it to `sensor.kitchen_thermopro_1_cook_rise_rate` or update the references.
+With the blueprint, the entity IDs don't matter because you pick the helpers. With my automation or the dashboard, keep these IDs or update the references. The derivative sensor gets its ID from its name, so it may need renaming.
+
+## Blueprint
+
+[![Open your Home Assistant instance and show the blueprint import dialog with this blueprint prefilled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcriterion67%2Fha-meat-probe-monitor%2Fblob%2Fmain%2Fblueprints%2Fmeat_probe_cooking_monitor.yaml)
+
+1. Create the helpers above.
+2. Import the blueprint with the button, or under Settings, Automations & scenes, Blueprints, Import blueprint, using this URL:
+   `https://github.com/criterion67/ha-meat-probe-monitor/blob/main/blueprints/meat_probe_cooking_monitor.yaml`
+3. Create an automation from it and pick your probe sensors, helpers and phone. Speakers and a text to speech engine are optional; leave them empty for phone alerts only.
+
+The blueprint differs from my automation in a few ways:
+
+* Alerts go straight to the phone you pick through the Companion app, so no extra scripts are needed.
+* Margins, battery level, stall settings and the oven hot temperature can all be changed under Settings.
+* It sends to one phone. A Wear OS watch that mirrors phone notifications still gets them.
+* Temperatures are in Fahrenheit.
 
 ## What's here
 
 | File | Contents |
 |---|---|
-| [meat_probe_cooking_monitor.yaml](meat_probe_cooking_monitor.yaml) | The automation, in the same format as `automations.yaml` |
+| [meat_probe_cooking_monitor.yaml](meat_probe_cooking_monitor.yaml) | My exact automation, in the same format as `automations.yaml` |
+| [blueprints/meat_probe_cooking_monitor.yaml](blueprints/meat_probe_cooking_monitor.yaml) | The blueprint |
 | [cooking_monitor_dashboard.yaml](cooking_monitor_dashboard.yaml) | The dashboard section (header, internal temp tile, five small tiles, controls, 6 hour history graph) |
 
-**Automation:** create a new automation, switch to YAML mode, and paste in everything except the first `- id:` line.
+**My automation:** create a new automation, switch to YAML mode, and paste in everything except the first `- id:` line.
 
 **Dashboard:** in a sections view, edit the dashboard, add a section, open its menu, choose Edit in YAML, and paste in the file.
 
-## Things to change for your setup
+## Things to change if you use my automation
 
-* **Probe entities.** Mine are `sensor.kitchen_thermopro_1_probe_1_internal_temperature`, `..._ambient_temperature`, `..._battery` and `sensor.thermopro_1_probe_1_signal_strength`. Replace them with yours in both files.
+* **Probe entities.** Mine are `sensor.kitchen_thermopro_1_probe_1_internal_temperature`, `..._ambient_temperature`, `..._battery` and `sensor.thermopro_1_probe_1_signal_strength`. Replace them with yours in the automation and dashboard files.
 * **Notifications.** The automation sends alerts through my own scripts, `script.notify_alert` and `script.notify_clear`, which are not included. Replace those steps with `notify.mobile_app_<your_phone>` actions. The data fields (message, title, tag, channel, importance, priority, ttl, actions, sticky, color, icon) are the standard Android companion app options. `target: watch` sends to my watch and can be dropped.
 * **Speakers.** Replace `media_player.bedroom_speaker_cast` and `media_player.living_room_display_cast`, and adjust or remove the volume steps.
 * **TTS.** Uses `tts.home_assistant_cloud` with the JennyNeural voice. Swap in your own TTS entity if needed.
