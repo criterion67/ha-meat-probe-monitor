@@ -1,0 +1,655 @@
+blueprint:
+  name: Meat Probe Cooking Monitor
+  author: criterion67
+  description: >
+    Watches a Bluetooth meat probe (built for the ThermoPro TP970) during an oven cook.
+
+    Pick a food from your dropdown helper and the USDA FSIS safe minimum internal
+    temperature is written to your target number helper. Turn on your cook session
+    toggle and you get phone alerts, plus optional spoken announcements, when the
+    meat is close to target, reaches target, or overshoots it. It also warns when
+    the cook stalls, the probe goes offline, the probe battery is low, or the oven
+    still looks hot 15 minutes after the session ends. The Pull it now and
+    Overcooking alerts carry a Done, stop alerts button that ends the session.
+    The session disarms itself if the probe is offline for 30 minutes, or at
+    midnight if the cook is clearly finished.
+
+    Temperatures are in Fahrenheit. You need to create the helpers first (a toggle,
+    a dropdown, a number and a derivative sensor). See the README for the exact
+    settings and dropdown options:
+    https://github.com/criterion67/ha-meat-probe-monitor
+  domain: automation
+  source_url: https://github.com/criterion67/ha-meat-probe-monitor/blob/main/blueprints/meat_probe_cooking_monitor.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    probe:
+      name: Probe sensors
+      icon: mdi:thermometer
+      input:
+        probe_internal:
+          name: Internal temperature
+          description: The probe's meat (internal) temperature sensor.
+          selector:
+            entity:
+              domain: sensor
+              device_class: temperature
+        probe_ambient:
+          name: Ambient temperature
+          description: The probe's oven side (ambient) temperature sensor.
+          selector:
+            entity:
+              domain: sensor
+              device_class: temperature
+        probe_battery:
+          name: Probe battery
+          selector:
+            entity:
+              domain: sensor
+              device_class: battery
+        rise_rate:
+          name: Rise rate sensor
+          description: >
+            A Derivative helper on the internal temperature sensor, time unit
+            minutes, time window 5 minutes. Used for the stall alert.
+          selector:
+            entity:
+              domain: sensor
+    helpers:
+      name: Helpers
+      icon: mdi:form-select
+      input:
+        session_toggle:
+          name: Cook session toggle
+          description: Toggle helper that arms the monitor. Nothing alerts while it is off.
+          selector:
+            entity:
+              domain: input_boolean
+        food_select:
+          name: Food dropdown
+          description: Dropdown helper with the food options listed in the README.
+          selector:
+            entity:
+              domain: input_select
+        target_number:
+          name: Target temperature
+          description: Number helper that holds the target internal temperature.
+          selector:
+            entity:
+              domain: input_number
+    alerts:
+      name: Alerts
+      icon: mdi:bell-ring
+      input:
+        notify_device:
+          name: Phone
+          description: Home Assistant Companion app device that gets the alerts.
+          selector:
+            device:
+              filter:
+                - integration: mobile_app
+        speakers:
+          name: Speakers (optional)
+          description: Media players for spoken announcements. Leave empty for no announcements.
+          default: []
+          selector:
+            entity:
+              domain: media_player
+              multiple: true
+        tts_entity:
+          name: Text to speech engine (optional)
+          description: Needed only if you picked speakers.
+          default: ""
+          selector:
+            entity:
+              domain: tts
+        speaker_volume:
+          name: Announcement volume
+          description: Volume set before each announcement. 0 leaves the volume alone.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 5
+              unit_of_measurement: "%"
+              mode: slider
+    settings:
+      name: Settings
+      icon: mdi:cog
+      collapsed: true
+      input:
+        approach_margin:
+          name: Almost there margin
+          description: Degrees below target for the Almost there alert.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 30
+              unit_of_measurement: "°F"
+        overshoot_margin:
+          name: Overcooking margin
+          description: Degrees above target for the Overcooking alert.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 30
+              unit_of_measurement: "°F"
+        overshoot_repeat:
+          name: Overcooking repeat interval
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 30
+              unit_of_measurement: min
+        battery_low:
+          name: Low battery level
+          description: The battery must stay below this for 10 minutes, which filters out the bogus reading the TP970 sends on wake.
+          default: 15
+          selector:
+            number:
+              min: 5
+              max: 50
+              unit_of_measurement: "%"
+        stall_rate:
+          name: Stall rise rate
+          description: A rise rate below this counts as stalled.
+          default: 0.2
+          selector:
+            number:
+              min: 0
+              max: 2
+              step: 0.1
+              unit_of_measurement: °F/min
+        stall_minutes:
+          name: Stall duration
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 60
+              unit_of_measurement: min
+        stall_floor:
+          name: Stall minimum internal temperature
+          description: No stall alert below this, because cold meat often sits flat at the start of a cook.
+          default: 60
+          selector:
+            number:
+              min: 32
+              max: 150
+              unit_of_measurement: "°F"
+        oven_hot:
+          name: Oven hot temperature
+          description: Ambient reading that counts as the oven being on, for the stall and oven left on alerts.
+          default: 200
+          selector:
+            number:
+              min: 100
+              max: 400
+              unit_of_measurement: "°F"
+
+mode: parallel
+max: 10
+
+trigger_variables:
+  t_probe: !input probe_internal
+  t_target: !input target_number
+  t_approach: !input approach_margin
+  t_overshoot: !input overshoot_margin
+
+variables:
+  probe: !input probe_internal
+  ambient: !input probe_ambient
+  battery: !input probe_battery
+  session: !input session_toggle
+  food: !input food_select
+  target: !input target_number
+  speakers: !input speakers
+  tts_entity: !input tts_entity
+  speaker_volume: !input speaker_volume
+  approach_margin: !input approach_margin
+  overshoot_margin: !input overshoot_margin
+  announce: "{{ speakers | length > 0 and tts_entity | length > 0 }}"
+  target_map:
+    "Ham, fully cooked reheat (140)": 140
+    "Ham, leftover or repackaged (165)": 165
+    "Ham, fresh uncooked (145)": 145
+    "Pork loin, tenderloin, chops (145)": 145
+    "Beef, veal, lamb roasts or chops (145)": 145
+    "Ground meats (160)": 160
+    "Poultry, all cuts (165)": 165
+    "Fish and shellfish (145)": 145
+    "Leftovers or casseroles (165)": 165
+
+triggers:
+  - trigger: state
+    entity_id: !input food_select
+    id: food_selected
+  - trigger: state
+    entity_id: !input session_toggle
+    to: "on"
+    id: session_started
+  - trigger: state
+    entity_id: !input session_toggle
+    from: "on"
+    to: "off"
+    id: session_ended
+  - trigger: template
+    value_template: >
+      {{ has_value(t_probe) and states(t_probe) | float(0)
+         >= states(t_target) | float(999) - t_approach }}
+    id: approaching
+  - trigger: numeric_state
+    entity_id: !input probe_internal
+    above: !input target_number
+    id: reached
+  - trigger: template
+    value_template: >
+      {{ has_value(t_probe) and states(t_probe) | float(0)
+         >= states(t_target) | float(999) + t_overshoot }}
+    id: overshoot
+  - trigger: state
+    entity_id: !input probe_internal
+    to:
+      - unavailable
+      - unknown
+    for:
+      minutes: 5
+    id: probe_lost
+  - trigger: state
+    entity_id: !input probe_internal
+    to:
+      - unavailable
+      - unknown
+    for:
+      minutes: 30
+    id: probe_gone
+  - trigger: time
+    at: "00:00:00"
+    id: midnight_reset
+  - trigger: numeric_state
+    entity_id: !input probe_battery
+    below: !input battery_low
+    for:
+      minutes: 10
+    id: battery_low
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: COOK_DISARM
+    id: disarm_tapped
+  - trigger: numeric_state
+    entity_id: !input rise_rate
+    below: !input stall_rate
+    for:
+      minutes: !input stall_minutes
+    id: stall
+
+actions:
+  - choose:
+      - alias: Food selected, write the USDA target temperature
+        conditions:
+          - condition: trigger
+            id: food_selected
+          - condition: template
+            value_template: "{{ trigger.to_state.state in target_map }}"
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input target_number
+            data:
+              value: "{{ target_map[trigger.to_state.state] }}"
+
+      - alias: Session started, confirm the probe reading and target
+        conditions:
+          - condition: trigger
+            id: session_started
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Cooking monitor started
+            message: >
+              {{ states(food) }}. Target {{ states(target) | int(0) }} °F. Probe now
+              reads {{ states(probe) }} °F, oven side {{ states(ambient) }} °F.
+            data:
+              tag: cook_status
+              channel: Cooking
+              color: "#2196F3"
+              notification_icon: mdi:chef-hat
+
+      - alias: Close to target
+        conditions:
+          - condition: trigger
+            id: approaching
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Almost there
+            message: >
+              {{ states(probe) | int(0) }} °F internal, target
+              {{ states(target) | int(0) }} °F. About {{ approach_margin | int }} degrees to go.
+            data:
+              tag: cook_status
+              channel: Cooking
+              importance: high
+              priority: high
+              ttl: 0
+              color: "#FF9800"
+              notification_icon: mdi:thermometer-chevron-up
+          - if:
+              - condition: template
+                value_template: "{{ announce }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ speaker_volume | float(0) > 0 }}"
+                then:
+                  - action: media_player.volume_set
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ speakers }}"
+                    data:
+                      volume_level: "{{ speaker_volume | float(0) / 100 }}"
+              - action: tts.speak
+                continue_on_error: true
+                target:
+                  entity_id: "{{ tts_entity }}"
+                data:
+                  media_player_entity_id: "{{ speakers }}"
+                  cache: true
+                  message: >
+                    The probe is at {{ states(probe) | int(0) }} degrees. About
+                    {{ approach_margin | int }} degrees to go.
+
+      - alias: Target reached, pull the meat
+        conditions:
+          - condition: trigger
+            id: reached
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Pull it now
+            message: >
+              {{ states(food) }} hit {{ states(probe) | int(0) }} °F, target
+              {{ states(target) | int(0) }} °F.{{ ' Rest at least 3 minutes before carving.'
+              if states(target) | float(0) == 145 else '' }}
+            data:
+              tag: cook_status
+              channel: Cooking
+              importance: high
+              priority: high
+              ttl: 0
+              sticky: "true"
+              color: "#4CAF50"
+              notification_icon: mdi:thermometer-check
+              actions:
+                - action: COOK_DISARM
+                  title: Done, stop alerts
+          - if:
+              - condition: template
+                value_template: "{{ announce }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ speaker_volume | float(0) > 0 }}"
+                then:
+                  - action: media_player.volume_set
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ speakers }}"
+                    data:
+                      volume_level: "{{ speaker_volume | float(0) / 100 }}"
+              - action: tts.speak
+                continue_on_error: true
+                target:
+                  entity_id: "{{ tts_entity }}"
+                data:
+                  media_player_entity_id: "{{ speakers }}"
+                  cache: true
+                  message: >
+                    The probe has reached {{ states(probe) | int(0) }} degrees. Time to
+                    take it out of the oven.{{ ' Let it rest at least three minutes before carving.'
+                    if states(target) | float(0) == 145 else '' }}
+
+      - alias: Overshot the target, repeat until it comes down or the session ends
+        conditions:
+          - condition: trigger
+            id: overshoot
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+        sequence:
+          - repeat:
+              while:
+                - condition: state
+                  entity_id: !input session_toggle
+                  state: "on"
+                - condition: numeric_state
+                  entity_id: !input probe_internal
+                  above: !input target_number
+                - condition: template
+                  value_template: "{{ repeat.index < 12 }}"
+              sequence:
+                - domain: mobile_app
+                  type: notify
+                  device_id: !input notify_device
+                  title: Overcooking
+                  message: >
+                    {{ states(probe) | int(0) }} °F is past the
+                    {{ states(target) | int(0) }} °F target. Take it out of the oven.
+                  data:
+                    tag: cook_status
+                    channel: Cooking
+                    importance: high
+                    priority: high
+                    ttl: 0
+                    sticky: "true"
+                    color: "#E53935"
+                    notification_icon: mdi:thermometer-alert
+                    actions:
+                      - action: COOK_DISARM
+                        title: Done, stop alerts
+                - if:
+                    - condition: template
+                      value_template: "{{ announce }}"
+                  then:
+                    - if:
+                        - condition: template
+                          value_template: "{{ speaker_volume | float(0) > 0 }}"
+                      then:
+                        - action: media_player.volume_set
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ speakers }}"
+                          data:
+                            volume_level: "{{ speaker_volume | float(0) / 100 }}"
+                    - action: tts.speak
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ tts_entity }}"
+                      data:
+                        media_player_entity_id: "{{ speakers }}"
+                        cache: true
+                        message: >
+                          The probe is at {{ states(probe) | int(0) }} degrees, past the
+                          target. Take it out of the oven now.
+                - delay:
+                    minutes: !input overshoot_repeat
+
+      - alias: Done button tapped, end the session
+        conditions:
+          - condition: trigger
+            id: disarm_tapped
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input session_toggle
+
+      - alias: Probe offline 30 minutes while armed, auto disarm
+        conditions:
+          - condition: trigger
+            id: probe_gone
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input session_toggle
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Cooking monitor auto reset
+            message: >
+              The probe went offline for 30 minutes, so the cooking monitor turned
+              itself off. Nothing is being watched now.
+            data:
+              tag: cook_autoreset
+              channel: Cooking
+              notification_icon: mdi:chef-hat
+
+      - alias: Midnight backstop, disarm only if the cook is clearly finished
+        conditions:
+          - condition: trigger
+            id: midnight_reset
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+          - condition: or
+            conditions:
+              - condition: template
+                value_template: "{{ not has_value(probe) }}"
+              - condition: numeric_state
+                entity_id: !input probe_internal
+                above: !input target_number
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input session_toggle
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Cooking monitor auto reset
+            message: >
+              The cooking monitor was still on at midnight and the cook looked
+              finished, so it turned itself off. The probe reads {{ states(probe) }}.
+            data:
+              tag: cook_autoreset
+              channel: Cooking
+              notification_icon: mdi:chef-hat
+
+      - alias: Session ended, clear the alert, then check the oven
+        conditions:
+          - condition: trigger
+            id: session_ended
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: cook_status
+          - delay:
+              minutes: 15
+          - if:
+              - condition: numeric_state
+                entity_id: !input probe_ambient
+                above: !input oven_hot
+            then:
+              - domain: mobile_app
+                type: notify
+                device_id: !input notify_device
+                title: Oven may still be on
+                message: >
+                  The cooking monitor is off but the oven side probe still reads
+                  {{ states(ambient) | int(0) }} °F. Check whether the oven is still running.
+                data:
+                  tag: cook_oven_hot
+                  channel: Cooking
+                  importance: high
+                  priority: high
+                  ttl: 0
+                  color: "#E53935"
+                  notification_icon: mdi:stove
+
+      - alias: Probe offline for 5 minutes during a session
+        conditions:
+          - condition: trigger
+            id: probe_lost
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Probe lost
+            message: >
+              The meat probe has reported nothing for 5 minutes. Check that it is
+              powered and in Bluetooth range.
+            data:
+              tag: cook_probe_lost
+              channel: Cooking
+              importance: high
+              priority: high
+              ttl: 0
+              color: "#FF5722"
+              notification_icon: mdi:bluetooth-off
+
+      - alias: Probe battery low
+        conditions:
+          - condition: trigger
+            id: battery_low
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Meat probe battery low
+            message: "The meat probe battery is at {{ states(battery) }} percent."
+            data:
+              tag: cook_probe_battery
+              channel: Cooking
+              notification_icon: mdi:battery-alert
+
+      - alias: Internal temperature stalled while the oven is hot
+        conditions:
+          - condition: trigger
+            id: stall
+          - condition: state
+            entity_id: !input session_toggle
+            state: "on"
+          - condition: numeric_state
+            entity_id: !input probe_ambient
+            above: !input oven_hot
+          - condition: numeric_state
+            entity_id: !input probe_internal
+            above: !input stall_floor
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: Cook has stalled
+            message: >
+              Internal temperature has barely moved at {{ states(probe) | int(0) }} °F
+              while the oven side reads {{ states(ambient) | int(0) }} °F. Check the
+              oven door, the oven itself, and that the probe has not worked loose.
+            data:
+              tag: cook_stall
+              channel: Cooking
+              importance: high
+              priority: high
+              ttl: 0
+              color: "#FF5722"
+              notification_icon: mdi:thermometer-off
